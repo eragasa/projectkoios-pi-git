@@ -38,7 +38,7 @@ const FIXED_GIT_ARGS = [
 	"-c",
 	"core.fsmonitor=false",
 	"-c",
-	"core.hooksPath=/dev/null",
+	`core.hooksPath=${NULL_DEVICE}`,
 ] as const;
 
 export class GitExecutionError extends Error {
@@ -84,20 +84,7 @@ export class LocalGitExec implements GitExec {
 			const child = spawn(this.opts.bin ?? command, [...FIXED_GIT_ARGS, ...args], {
 				cwd: opts.cwd,
 				stdio: ["ignore", "pipe", "pipe"],
-				env: {
-					...process.env,
-					LANG: "C",
-					LC_ALL: "C",
-					GIT_CONFIG_GLOBAL: NULL_DEVICE,
-					GIT_CONFIG_NOSYSTEM: "1",
-					GIT_CONFIG_COUNT: "0",
-					GIT_ATTR_NOSYSTEM: "1",
-					GIT_TERMINAL_PROMPT: "0",
-					GCM_INTERACTIVE: "never",
-					GIT_PAGER: "cat",
-					PAGER: "cat",
-					GIT_OPTIONAL_LOCKS: "0",
-				},
+				env: gitEnvironment(),
 			});
 
 			const terminate = () => {
@@ -172,6 +159,27 @@ export class LocalGitExec implements GitExec {
 			child.once("close", (code, exitSignal) => finish(code, exitSignal));
 		});
 	}
+}
+
+function gitEnvironment(): NodeJS.ProcessEnv {
+	const env = { ...process.env };
+	for (const key of Object.keys(env)) {
+		if (key.startsWith("GIT_")) delete env[key];
+	}
+	return {
+		...env,
+		LANG: "C",
+		LC_ALL: "C",
+		GIT_CONFIG_GLOBAL: NULL_DEVICE,
+		GIT_CONFIG_NOSYSTEM: "1",
+		GIT_CONFIG_COUNT: "0",
+		GIT_ATTR_NOSYSTEM: "1",
+		GIT_TERMINAL_PROMPT: "0",
+		GCM_INTERACTIVE: "never",
+		GIT_PAGER: "cat",
+		PAGER: "cat",
+		GIT_OPTIONAL_LOCKS: "0",
+	};
 }
 
 function emptyResult(overrides: Partial<GitRunResult> = {}): GitRunResult {

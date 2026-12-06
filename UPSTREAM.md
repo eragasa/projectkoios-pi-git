@@ -13,7 +13,7 @@ This repository is a standalone, private npm package named `@projectkoios/pi-git
 
 - removed the configurable pre-PR checklist and all arbitrary command execution;
 - made local Git execution abortable, timeout-bounded, output-bounded, argv-only, non-interactive, pager-free, and deterministic-locale;
-- ignored global/system Git configuration while retaining repository-local evidence;
+- stripped inherited `GIT_*` control variables and ignored global/system Git configuration while retaining repository-local evidence;
 - disabled hooks and filesystem-monitor commands for library Git reads, and disabled external diff/text-conversion commands for diff reads;
 - changed linked-worktree inspection to NUL-delimited porcelain parsing;
 - added a neutral file inventory covering index-tracked, untracked (excluding standard ignored files), and `HEAD` membership under a required top-level literal pathspec;

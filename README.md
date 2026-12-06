@@ -21,7 +21,7 @@ The exported library also exposes the parsers, typed data, repository reads, bou
 - Git is spawned directly with argv arrays; no shell is used.
 - Reads have explicit timeouts, `AbortSignal` cancellation, and bounded stdout/stderr.
 - Locale is fixed to `C`; terminal and credential prompts and pagers are disabled.
-- Global and system Git configuration are ignored; repository-local configuration remains visible, with hooks and filesystem-monitor commands disabled for library reads.
+- Inherited `GIT_*` control variables and global/system Git configuration are ignored, so the requested `cwd` determines repository discovery; repository-local configuration remains visible, with hooks and filesystem-monitor commands disabled for library reads.
 - Diff reads disable external diff drivers and text conversion.
 - Paths returned by status, worktree, and inventory operations use NUL-delimited Git formats where Git provides them.
 - No tool commits, pushes, checks out, resets, rebases, cleans, runs configured verification commands, or otherwise intentionally mutates a repository.

@@ -2,9 +2,9 @@ import { execFileSync } from "node:child_process";
 import { chmodSync, existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LocalGitExec } from "../src/exec.ts";
-import { diff, status } from "../src/repo.ts";
+import { diff, inventory, status } from "../src/repo.ts";
 
 let repo: string;
 const env = {
@@ -33,12 +33,16 @@ beforeEach(() => {
 	git("commit", "-qm", "initial");
 });
 
-afterEach(() => rmSync(repo, { recursive: true, force: true }));
+afterEach(() => {
+	vi.unstubAllEnvs();
+	rmSync(repo, { recursive: true, force: true });
+});
 
 describe("read fixtures do not execute repository-configured programs", () => {
-	it("disables fsmonitor and external diff commands", async () => {
+	it("disables configured programs and strips inherited Git control variables", async () => {
 		const fsmonitorMarker = join(repo, "fsmonitor-ran");
 		const diffMarker = join(repo, "external-diff-ran");
+		const traceMarker = join(repo, "inherited-git-trace");
 		const fsmonitor = join(repo, "fsmonitor.sh");
 		const externalDiff = join(repo, "external-diff.sh");
 		writeFileSync(fsmonitor, `#!/bin/sh\ntouch ${JSON.stringify(fsmonitorMarker)}\nprintf '0\\n'\n`);
@@ -48,14 +52,20 @@ describe("read fixtures do not execute repository-configured programs", () => {
 		git("config", "core.fsmonitor", fsmonitor);
 		git("config", "diff.external", externalDiff);
 		writeFileSync(join(repo, "file.txt"), "after\n");
+		vi.stubEnv("GIT_DIR", join(repo, "redirected.git"));
+		vi.stubEnv("GIT_TRACE", traceMarker);
+		vi.stubEnv("GIT_LITERAL_PATHSPECS", "1");
 
 		const exec = new LocalGitExec();
 		const state = await status(exec, repo);
 		const patch = await diff(exec, repo, { kind: "worktree" });
+		const files = await inventory(exec, repo, ".");
 
 		expect(state.files).toEqual(expect.arrayContaining([expect.objectContaining({ path: "file.txt", status: "modified" })]));
 		expect(patch.files).toEqual(expect.arrayContaining([expect.objectContaining({ path: "file.txt", additions: 1, deletions: 1 })]));
+		expect(files.files).toEqual(expect.arrayContaining([expect.objectContaining({ path: "file.txt", tracked: true, inHead: true })]));
 		expect(existsSync(fsmonitorMarker)).toBe(false);
 		expect(existsSync(diffMarker)).toBe(false);
+		expect(existsSync(traceMarker)).toBe(false);
 	});
 });

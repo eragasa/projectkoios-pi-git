@@ -1,7 +1,7 @@
 import { chmodSync, existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { assertGitCompleted, GitExecutionError, LocalGitExec } from "../src/exec.ts";
 
 let root: string;
@@ -28,6 +28,9 @@ if (args.includes("hang")) {
       GIT_CONFIG_NOSYSTEM: process.env.GIT_CONFIG_NOSYSTEM,
       GIT_CONFIG_COUNT: process.env.GIT_CONFIG_COUNT,
       GIT_ATTR_NOSYSTEM: process.env.GIT_ATTR_NOSYSTEM,
+      GIT_DIR: process.env.GIT_DIR,
+      GIT_TRACE: process.env.GIT_TRACE,
+      GIT_LITERAL_PATHSPECS: process.env.GIT_LITERAL_PATHSPECS,
       GIT_TERMINAL_PROMPT: process.env.GIT_TERMINAL_PROMPT,
       GCM_INTERACTIVE: process.env.GCM_INTERACTIVE,
       GIT_PAGER: process.env.GIT_PAGER,
@@ -41,12 +44,16 @@ if (args.includes("hang")) {
 	chmodSync(fakeGit, 0o755);
 });
 
+afterEach(() => vi.unstubAllEnvs());
 afterAll(() => rmSync(root, { recursive: true, force: true }));
 
 describe("LocalGitExec bounds and process isolation", () => {
-	it("uses a direct argv spawn with deterministic non-interactive Git settings", async () => {
+	it("uses a direct argv spawn with an isolated deterministic Git environment", async () => {
 		const target = join(root, "must-not-exist");
 		const hostile = `; touch ${target}`;
+		vi.stubEnv("GIT_DIR", join(root, "redirected.git"));
+		vi.stubEnv("GIT_TRACE", join(root, "trace.log"));
+		vi.stubEnv("GIT_LITERAL_PATHSPECS", "1");
 		const result = await new LocalGitExec({ bin: fakeGit }).run("git", ["inspect", hostile], { cwd: root });
 		expect(result.code).toBe(0);
 		expect(existsSync(target)).toBe(false);
@@ -54,7 +61,7 @@ describe("LocalGitExec bounds and process isolation", () => {
 		expect(inspected.args).toEqual(expect.arrayContaining([
 			"--no-pager",
 			"core.fsmonitor=false",
-			"core.hooksPath=/dev/null",
+			`core.hooksPath=${process.platform === "win32" ? "NUL" : "/dev/null"}`,
 			"inspect",
 			hostile,
 		]));
